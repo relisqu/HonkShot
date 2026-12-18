@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using DG.Tweening;
-using Scripts.Health;
-using Scripts.Player;
 using Scripts.Player.Dash;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,7 +9,6 @@ namespace Scripts.UI
 {
     public class PlayerStatsUIView : MonoBehaviour
     {
-        [SerializeField] private Slider _hpSlider;
         [SerializeField] private Image _dashPrefab;
 
         [SerializeField] private Transform _dashViewsTransform;
@@ -21,14 +18,11 @@ namespace Scripts.UI
         private List<Image> _dashViews = new List<Image>();
 
         [SerializeField] private PlayerDashController _playerDashController;
-        private HealthController _playerHealthController;
 
         private Color _defaultColor;
 
         private void Start()
         {
-            var player = FindObjectOfType<PlayerMovement>();
-            _playerHealthController = player.GetComponent<HealthController>();
             var dashes = _playerDashController.MaxDashCount;
 
             for (int i = 0; i < _playerDashController.MaxDashCount; i++)
@@ -125,12 +119,6 @@ namespace Scripts.UI
                     }
                 }
             }
-        }
-
-
-        private void Update()
-        {
-            _hpSlider.value = _playerHealthController.RemainingHealthPercentage;
         }
     }
 }
