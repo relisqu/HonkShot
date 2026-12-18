@@ -3,6 +3,7 @@ using System.Linq;
 using Scripts.Enemies;
 using Scripts.Health;
 using Scripts.Items.PlayerItemManager;
+using Scripts.LevelSystem.LevelGeneration;
 using Scripts.Services.Seed;
 using Sirenix.OdinInspector;
 using UnityEngine;
@@ -101,6 +102,9 @@ namespace Scripts.Other
 
         private void Update()
         {
+#if UNITY_EDITOR
+            if (Input.GetKeyDown(KeyCode.F7)) TestItemTransition();
+#endif
             if (!DebugEnabled) return;
 
             if (Input.GetKeyDown(KeyCode.F9))
@@ -120,6 +124,15 @@ namespace Scripts.Other
                 PrintSeed();
             }
         }
+
+#if UNITY_EDITOR
+        [Button("Finish room and test item transition (F7)")]
+        public void TestItemTransition()
+        {
+            if (Application.isPlaying && LevelManager.Instance)
+                LevelManager.Instance.TestItemTransition();
+        }
+#endif
 
         private void KillAllEnemies()
         {

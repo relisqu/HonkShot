@@ -1,16 +1,12 @@
-using UnityEngine;
-using UnityEngine.UI;
 using System;
-using System.Collections;
-using Scripts.Items;
 using System.Collections.Generic;
-using Scripts.PointSystem;
-using UnityEngine.EventSystems;
-using DG.Tweening;
+using Scripts.Items;
 using Scripts.Items.PlayerItemManager;
 using Scripts.Services.Localization;
 using Scripts.Services.Seed;
 using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
 using Zenject;
 
 namespace Scripts.UI
@@ -27,10 +23,7 @@ namespace Scripts.UI
 
         [SerializeField] private ItemManager _itemManager;
         [SerializeField] private PlayerInventory _playerInventory;
-
-        [Header("Reroll Settings")] [SerializeField]
-        private Button _rerollButton;
-
+        [SerializeField] private Button _rerollButton;
         [SerializeField] private TMP_Text _rerollCountText;
 
         [Inject]
@@ -40,153 +33,146 @@ namespace Scripts.UI
             _runSeedService = runSeedService;
         }
 
+        public bool IsActive { get; private set; }
+        private PotionPortal _portal;
+        private int _pick, _count;
+        private float _time, _elapsed;
         private Action<int> _onItemSelected;
-        public bool IsActive => _isActive;
-        private bool _isActive;
 
-        // Per-screen counters keep offers deterministic: same seed + same picks/rerolls = same items.
+        // Per-screen counters keep offers deterministic.
         private int _screenIndex = -1;
         private int _refreshIndex;
         private int _pickIndex;
 
         public void ShowItems(Action<int> onItemSelected)
         {
-            _isActive = true;
-            ClearTexts();
-            panel.SetActive(true);
+            if (panel.activeSelf) return;
+            IsActive = true;
+            _elapsed = -1;
+            _time = 0;
+            _pick = 1;
             _onItemSelected = onItemSelected;
-
+            panel.SetActive(true);
+            _portal ??= new PotionPortal((RectTransform)panel.transform, (RectTransform)slots[0].transform.parent, _rerollButton);
             _screenIndex++;
             _refreshIndex = 0;
             _pickIndex = 0;
-
             if (ExtraPickSystem.Instance)
-            {
                 ExtraPickSystem.Instance.CalculateExtraPicks(CreateExtraPickRandom());
-            }
-
             RefreshItems();
-            UpdateRerollButton();
         }
 
         private void RefreshItems()
         {
-            var items = _itemManager.GetRandomItems(3,
-                _runSeedService.CreateRandom(SeedStream.ItemOffer, _screenIndex, _refreshIndex));
-            _refreshIndex++;
-
+            var items = _itemManager.GetRandomItems(slots.Length,
+                _runSeedService.CreateRandom(SeedStream.ItemOffer, _screenIndex, _refreshIndex++));
+            _count = items.Count;
             for (int i = 0; i < slots.Length; i++)
             {
-                if (slots[i].gameObject)
-                {
-                    slots[i].StartedHover -= ItemSlot_StartedHover;
-                    slots[i].FinishedHover -= ItemSlot_FinishedHover;
-                }
+                slots[i].gameObject.SetActive(i < _count);
+                if (i < _count) slots[i].Setup(items[i], Select, Focus);
             }
-
-            if (items.Count <= 0) Skip();
-            for (int i = 0; i < slots.Length; i++)
+            if (_count == 0)
             {
-                if (i < items.Count)
-                {
-                    slots[i].Setup(items[i], OnItemSelected);
-                    slots[i].StartedHover += ItemSlot_StartedHover;
-                    slots[i].FinishedHover += ItemSlot_FinishedHover;
-                    slots[i].gameObject.SetActive(true);
-                    slots[i].transform.localPosition = new Vector3(1f, 0f, 1f);
-                    StartCoroutine(ShowCoroutine());
-                }
-                else
-                {
-                    slots[i].gameObject.SetActive(false);
-                }
+                IsActive = false;
+                panel.SetActive(false);
+                return;
             }
+            Focus(Math.Min(_pick, _count - 1));
+            int rerolls = RerollSystem.Instance ? RerollSystem.Instance.GetTotalRerolls() : 0;
+            _rerollButton.transform.parent.gameObject.SetActive(rerolls > 0);
+            _rerollButton.gameObject.SetActive(rerolls > 0);
+            _rerollCountText.text = rerolls.ToString();
+            _portal.Render(slots, _pick, _time, _elapsed, 1);
         }
 
         private System.Random CreateExtraPickRandom() =>
             _runSeedService.CreateRandom(SeedStream.ExtraPick, _screenIndex, _pickIndex);
 
-        private void UpdateRerollButton()
-        {
-            if (!_rerollButton) return;
-
-            int rerolls = RerollSystem.Instance ? RerollSystem.Instance.GetTotalRerolls() : 0;
-
-            _rerollButton.gameObject.SetActive(rerolls > 0);
-
-            if (_rerollCountText)
-            {
-                _rerollCountText.text = rerolls.ToString();
-            }
-        }
-
         public void OnRerollButtonClicked()
         {
-            if (!RerollSystem.Instance) return;
-
-            if (RerollSystem.Instance.TryUseReroll())
-            {
+            if (IsActive && _elapsed < 0 && RerollSystem.Instance && RerollSystem.Instance.TryUseReroll())
                 RefreshItems();
-                UpdateRerollButton();
-            }
         }
 
-        private void ItemSlot_StartedHover(ItemSelectionSlotUI slotUI)
+        private void Focus(ItemSelectionSlotUI slot)
         {
-            _itemDescriptionText.text = _localizationService.Get($"item_{slotUI.PlayerItemSO.Id}_description");
-            _itemNameText.text = _localizationService.Get($"item_{slotUI.PlayerItemSO.Id}_title");
+            if (_elapsed < 0) Focus(Array.IndexOf(slots, slot));
         }
 
-        private void ClearTexts()
+        private Dictionary<string, string> _fallback;
+
+        private string ItemText(string key, string missing)
         {
-            if (_itemDescriptionText)
-                _itemDescriptionText.text = null;
-            if (_itemNameText)
-                _itemNameText.text = null;
+            string value = _localizationService.Get(key);
+            if (!string.IsNullOrWhiteSpace(value) && value != key) return value;
+            // The English catalog currently has empty item entries.
+            _fallback ??= LocalizationParser.ParseToDictionary(Resources.Load<TextAsset>("Data/RU").text);
+            return _fallback.TryGetValue(key, out string text) ? text.Trim() : missing;
         }
 
-        private void ItemSlot_FinishedHover(ItemSelectionSlotUI slotUI)
+        private void Focus(int index)
         {
-            ClearTexts();
+            _pick = index;
+            var item = slots[index].PlayerItemSO;
+            _itemNameText.text = ItemText($"item_{item.Id}_title", item.name);
+            _itemDescriptionText.text = ItemText($"item_{item.Id}_description", "");
+            _itemNameText.alpha = _itemDescriptionText.alpha = 1;
         }
 
-        public IEnumerator ShowCoroutine()
+        private void Select(ItemSelectionSlotUI slot)
         {
-            for (int i = 0; i < slots.Length; i++)
-            {
-                if (slots[i].gameObject.activeSelf)
-                {
-                    slots[i].transform.DOScale(Vector3.one, 0.3f).SetEase(Ease.InElastic);
-                    yield return new WaitForSeconds(0.5f);
-                }
-            }
-        }
-
-        private void Skip()
-        {
-            _isActive = false;
-            panel.SetActive(false);
-        }
-
-        private void OnItemSelected(PlayerItemSO item)
-        {
-            _playerInventory.AddItem(item);
-
+            if (!IsActive || _elapsed >= 0) return;
+            _elapsed = 0;
+            _pick = Array.IndexOf(slots, slot);
+            _playerInventory.AddItem(slot.PlayerItemSO);
             if (ExtraPickSystem.Instance)
             {
                 _pickIndex++;
                 ExtraPickSystem.Instance.CalculateExtraPicks(CreateExtraPickRandom());
-
                 if (ExtraPickSystem.Instance.TryUseExtraPick())
                 {
+                    _elapsed = -1;
                     RefreshItems();
-                    UpdateRerollButton();
                     return;
                 }
             }
-
-            _isActive = false;
-            panel.SetActive(false);
+            _rerollButton.transform.parent.gameObject.SetActive(false);
         }
+
+        private void Update()
+        {
+            if (_portal == null || !panel.activeSelf) return;
+            // Keep a slow frame or editor pause from skipping the whole dive.
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            _time += dt;
+            if (_elapsed < 0)
+            {
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) Focus((_pick + _count - 1) % _count);
+                if (Input.GetKeyDown(KeyCode.RightArrow)) Focus((_pick + 1) % _count);
+                if (Input.GetKeyDown(KeyCode.R)) OnRerollButtonClicked();
+                else if (Input.GetKeyDown(KeyCode.Return)) Select(slots[_pick]);
+            }
+            else
+            {
+                _elapsed += dt;
+                _itemNameText.alpha = _itemDescriptionText.alpha = 1 - Mathf.SmoothStep(0, 1, _elapsed / .48f);
+                // Let LevelTransitionManager enter the next room under the opaque frame.
+                if (IsActive && _elapsed >= PotionPortal.Cover)
+                {
+                    _elapsed = PotionPortal.Cover;
+                    IsActive = false;
+                    _onItemSelected?.Invoke(_pick);
+                }
+                if (_elapsed >= PotionPortal.End)
+                {
+                    panel.SetActive(false);
+                    return;
+                }
+            }
+            _portal.Render(slots, _pick, _time, _elapsed, dt);
+        }
+
+        private void OnDestroy() => _portal?.Dispose();
     }
 }

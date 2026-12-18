@@ -54,19 +54,15 @@ namespace Scripts.LevelSystem
             return false;
         }
 
-        public void ShowItemSelectionUI(int completedRooms)
+        public void ShowItemSelectionUI(int completedRooms, bool forceOffer = false)
         {
-            if (ShouldGiveItems(completedRooms))
-            {
-                bool itemSelected = false;
-                int selectedItem = -1;
+            if (forceOffer || ShouldGiveItems(completedRooms))
                 _itemSelectionUI.ShowItems(null);
-            }
         }
 
-        public IEnumerator ShowEndLevelTransition(int completedRooms)
+        public IEnumerator ShowEndLevelTransition(int completedRooms, bool forceOffer = false)
         {
-            ShowItemSelectionUI(completedRooms);
+            ShowItemSelectionUI(completedRooms, forceOffer);
 
             while (_itemSelectionUI.IsActive)
             {

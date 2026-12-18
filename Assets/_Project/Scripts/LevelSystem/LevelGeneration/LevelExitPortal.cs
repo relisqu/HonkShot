@@ -51,34 +51,38 @@ namespace Scripts.LevelSystem.LevelGeneration
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            // Pause input globally
-            OnPortalTrigger?.Invoke();
-            if (_isJumpingOut) return;
             if (other.TryGetComponentInBody(out PlayerBallMovement player))
+                BeginExit(player);
+        }
+
+#if UNITY_EDITOR
+        public void EnterForTest() => BeginExit(_playerBallMovement);
+#endif
+
+        private void BeginExit(PlayerBallMovement player)
+        {
+            if (_isJumpingOut || _isSucking || !player) return;
+            _isSucking = true;
+            OnPortalTrigger?.Invoke();
+            if (_inputHandler) _inputHandler.SetInputEnabled(InputLayer.LevelChange, false);
+
+            if (AudioManager.Instance)
+                AudioManager.Instance.PlayOneShot(SoundChanelType.Environment, _leaveLevelSound);
+            player.FreezePhysics();
+            Sequence swirlSequence = DOTween.Sequence();
+            var playerTransform = player.transform;
+            swirlSequence.Append(playerTransform.DOScale(swirlScale, swirlDuration)
+                .SetEase(Ease.InCirc).SetUpdate(true));
+            swirlSequence.Join(playerTransform.DORotate(new Vector3(0, 0, 720f), swirlDuration,
+                RotateMode.FastBeyond360).SetUpdate(true));
+            swirlSequence.Join(player.transform.DOMove(transform.position, swirlDuration)
+                .SetEase(Ease.Linear).SetUpdate(true));
+            swirlSequence.SetUpdate(true);
+            swirlSequence.OnComplete(() =>
             {
-                if (_isSucking) return;
-                if (_inputHandler) _inputHandler.SetInputEnabled(InputLayer.LevelChange, false);
-                _isSucking = true;
-                if (AudioManager.Instance)
-                    AudioManager.Instance.PlayOneShot(SoundChanelType.Environment, _leaveLevelSound);
-                player.FreezePhysics();
-                Sequence swirlSequence = DOTween.Sequence();
-                var playerTransform = player.transform;
-                swirlSequence.Append(playerTransform.DOScale(swirlScale, swirlDuration)
-                    .SetEase(Ease.InCirc).SetUpdate(true));
-                swirlSequence.Join(playerTransform.DORotate(new Vector3(0, 0, 720f), swirlDuration,
-                    RotateMode.FastBeyond360).SetUpdate(true));
-                swirlSequence.Join(player.transform.DOMove(transform.position, swirlDuration)
-                    .SetEase(Ease.Linear).SetUpdate(true));
-                swirlSequence.SetUpdate(true);
-                swirlSequence.OnComplete(() =>
-                {
-                    _isSucking = false;
-                    PlayHide();
-                    OnPlayerEnter?.Invoke();
-                });
-                
-            }
+                PlayHide();
+                OnPlayerEnter?.Invoke();
+            });
         }
     }
 }

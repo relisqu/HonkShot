@@ -1,64 +1,46 @@
 using System;
+using Scripts.Items.PlayerItemManager;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using DG.Tweening;
-using Scripts.Items;
-using Scripts.Items.PlayerItemManager;
-using Scripts.Services.Localization;
-using TMPro;
-using Zenject;
 
-public class ItemSelectionSlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
+public class ItemSelectionSlotUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler
 {
-    private ILocalizationService _localizationService;
+    [SerializeField] private Sprite _glass;
+    [SerializeField] private Sprite _paper;
+    [SerializeField] private Image icon;
 
-    public Image icon;
+    private Action<ItemSelectionSlotUI> _select;
+    private Action<ItemSelectionSlotUI> _hover;
+    public PlayerItemSO PlayerItemSO { get; private set; }
+    internal Sprite Glass => _glass;
+    internal Sprite Paper => _paper;
 
-    private PlayerItemSO _item;
-    public Action<PlayerItemSO> SelectedItem;
-    public Action<ItemSelectionSlotUI> StartedHover;
-    public Action<ItemSelectionSlotUI> FinishedHover;
-    
-    public PlayerItemSO PlayerItemSO => _item;
-
-    [Inject]
-    private void Construct(ILocalizationService localizationService)
+    public void Setup(PlayerItemSO item, Action<ItemSelectionSlotUI> select, Action<ItemSelectionSlotUI> hover)
     {
-        _localizationService = localizationService;
+        // The portal draws the artwork. Only the stationary hit area receives input.
+        var target = GetComponent<Image>();
+        target.sprite = null;
+        target.color = Color.clear;
+        target.type = Image.Type.Simple;
+        icon.enabled = false;
+        PlayerItemSO = item;
+        _select = select;
+        _hover = hover;
     }
 
-    public void Setup(PlayerItemSO item, System.Action<PlayerItemSO> onSelected)
+    internal void PositionHitArea(float home)
     {
-        _item = item;
-        SelectedItem = onSelected;
-        if (icon && item.icon)
-        {
-            icon.sprite = item.icon;
-        }
-        else
-        {
-            icon.sprite = null;
-        }
-
-
-        transform.localScale = Vector3.one;
+        var hit = (RectTransform)transform;
+        hit.anchorMin = hit.anchorMax = hit.pivot = Vector2.one * .5f;
+        hit.sizeDelta = new Vector2(218, 316);
+        hit.anchoredPosition = new Vector2(home - 480, -14);
     }
 
-    public void OnPointerClick(PointerEventData eventData)
+    public void OnPointerClick(PointerEventData e)
     {
-        SelectedItem?.Invoke(_item);
+        if (e.button == PointerEventData.InputButton.Left) _select?.Invoke(this);
     }
 
-    public void OnPointerEnter(PointerEventData eventData)
-    {
-        StartedHover?.Invoke(this);
-        transform.DOScale(1.1f, 0.15f).SetEase(Ease.OutBack);
-    }
-
-    public void OnPointerExit(PointerEventData eventData)
-    {
-        FinishedHover?.Invoke(this);
-        transform.DOScale(1f, 0.15f).SetEase(Ease.OutBack);
-    }
+    public void OnPointerEnter(PointerEventData e) => _hover?.Invoke(this);
 }

@@ -142,15 +142,41 @@ namespace Scripts.LevelSystem.LevelGeneration
             _levelTransitionManager.LevelTransitionFinished?.Invoke();
 
             TimeManager.Instance.ResumeGame();
+#if UNITY_EDITOR
+            _canTestTransition = true;
+#endif
             yield return null;
         }
 
+#if UNITY_EDITOR
+        private bool _canTestTransition;
+        private bool _testItemTransition;
+        private LevelExitPortal _exitPortal;
+
+        public void TestItemTransition()
+        {
+            if (!_canTestTransition || _testItemTransition || !CurrentRoom) return;
+            _testItemTransition = true;
+            if (!_exitPortal) CurrentRoom.UnlockRoom();
+            if (_exitPortal) StartCoroutine(EnterTestPortal(_exitPortal));
+            else _testItemTransition = false;
+        }
+
+        private static IEnumerator EnterTestPortal(LevelExitPortal portal)
+        {
+            yield return new WaitForSecondsRealtime(1f);
+            if (portal) portal.EnterForTest();
+        }
+#endif
 
         private IEnumerator EndLevelCoroutine()
         {
             _levelsCompleted++;
 
             var exitPortal = _levelTransitionManager.SpawnExitPortal(CurrentRoom);
+#if UNITY_EDITOR
+            _exitPortal = exitPortal;
+#endif
 
             bool portalClosed = false;
             exitPortal.OnPortalTrigger += () =>
@@ -171,7 +197,14 @@ namespace Scripts.LevelSystem.LevelGeneration
             CurrentRoom.ExitRoom();
 
 
-            yield return _levelTransitionManager.ShowEndLevelTransition(_levelsCompleted);
+            bool forceOffer = false;
+#if UNITY_EDITOR
+            _canTestTransition = false;
+            _exitPortal = null;
+            forceOffer = _testItemTransition;
+            _testItemTransition = false;
+#endif
+            yield return _levelTransitionManager.ShowEndLevelTransition(_levelsCompleted, forceOffer);
 
 
             if (nextRoom)
