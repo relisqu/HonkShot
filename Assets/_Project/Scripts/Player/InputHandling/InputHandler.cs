@@ -20,7 +20,7 @@ namespace Scripts.Player.InputHandling
         public event Action OnDragStarted;
         public event Action<Vector2> OnDragFinished;
         public event Action OnInputCancelled;
-        public bool IsDragging => _currentInputHandler.IsDragging;
+        public bool IsDragging { get; private set; }
 
         public void SetInputEnabled(InputLayer inputLayer, bool value)
         {
@@ -34,7 +34,7 @@ namespace Scripts.Player.InputHandling
                 _inputModifierSystem.AddModifier(new BoolStatModifier((int)inputLayer, BoolModType.And, value, 1));
             }
 
-            if (!value && _currentInputHandler is { IsDragging: true })
+            if (!value && IsDragging)
             {
                 CancelInput();
             }
@@ -67,18 +67,23 @@ namespace Scripts.Player.InputHandling
 
         public void InputHandler_DragStarted()
         {
-            if (IsInputEnabled)
-                OnDragStarted?.Invoke();
+            if (!IsInputEnabled) return;
+            IsDragging = true;
+            OnDragStarted?.Invoke();
         }
 
         public void InputHandler_DragFinished(Vector2 dragFinished)
         {
+            // A press on the menu can be released after the next room unlocks input.
+            if (!IsDragging) return;
+            IsDragging = false;
             if (IsInputEnabled)
                 OnDragFinished?.Invoke(dragFinished);
         }
 
         public void InputHandler_InputCancelled()
         {
+            IsDragging = false;
             OnInputCancelled?.Invoke();
         }
 
@@ -86,6 +91,7 @@ namespace Scripts.Player.InputHandling
         {
             if (_currentInputHandler != null)
             {
+                if (IsDragging) CancelInput();
                 _currentInputHandler.OnDragStarted -= InputHandler_DragStarted;
                 _currentInputHandler.OnCancelInput -= InputHandler_InputCancelled;
                 _currentInputHandler.OnDragFinished -= InputHandler_DragFinished;

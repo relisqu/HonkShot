@@ -108,6 +108,16 @@ namespace Scripts.Player
             }
         }
 
+        public void ResetMovement()
+        {
+            _prevSpeed = 0f;
+            _playerBallMovement.StopMovement();
+            if (_gooseFireSystem)
+                _gooseFireSystem.StopHonk();
+            if (TryGetComponent(out PlayerSoundManager sounds))
+                sounds.StopMovementSounds();
+        }
+
         public void SetPosition(Vector3 position)
         {
             transform.position = position;

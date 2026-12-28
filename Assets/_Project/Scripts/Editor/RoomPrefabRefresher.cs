@@ -186,7 +186,7 @@ public static class RoomPrefabRefresher
             Debug.Log($"[RoomPrefabRefresher] '{label}': refreshed {refreshed} room prefab(s){tail}.", context);
     }
 
-    private enum Result
+    internal enum Result
     {
         Refreshed,
         NoGenerators,
@@ -194,7 +194,7 @@ public static class RoomPrefabRefresher
         Failed
     }
 
-    private static Result RefreshRoomPrefab(string path, out int lockedSkipped)
+    internal static Result RefreshRoomPrefab(string path, out int lockedSkipped)
     {
         lockedSkipped = 0;
         GameObject contents = null;

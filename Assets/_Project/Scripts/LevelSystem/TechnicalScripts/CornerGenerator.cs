@@ -1,11 +1,11 @@
-﻿using Sirenix.OdinInspector;
+﻿using System.Collections.Generic;
+using Sirenix.OdinInspector;
+using UnityEngine;
+using UnityEngine.Serialization;
+using UnityEngine.U2D;
 
 namespace Scripts.LevelSystem.TechnicalScripts
 {
-    using System.Collections.Generic;
-    using UnityEngine;
-    using UnityEngine.U2D;
-
     [ExecuteAlways]
     public class CornerGenerator : MonoBehaviour
     {
@@ -13,192 +13,127 @@ namespace Scripts.LevelSystem.TechnicalScripts
         public class CornerVariant
         {
             public Sprite sprite;
-
-            [Tooltip("Desired dot(avgNormal, Vector2.down) this variant is 'meant' for. 1 = straight down, 0 = side, -1 = up.")]
             [Range(-1f, 1f)] public float targetDotDown = 1f;
         }
 
-        [Header("Source Shape")]
-        [SerializeField] private SpriteShapeController spriteShape;
+        private const string ChildTag = "_cornerDecor";
+        private const float MinLength = 1e-6f;
+        private const float DescendingEpsilon = 0.05f;
 
-        [Header("Corner Decoration")]
-        [Tooltip("Sprite variants. We'll select the one with targetDotDown closest to the actual corner's dotDown.")]
-        [SerializeField] private List<CornerVariant> cornerVariants = new List<CornerVariant>();
+        [FormerlySerializedAs("spriteShape")] [SerializeField] private SpriteShapeController _spriteShape;
+        [FormerlySerializedAs("cornerVariants")] [SerializeField] private List<CornerVariant> _cornerVariants = new();
+        [FormerlySerializedAs("spawnParent")] [SerializeField] private Transform _spawnParent;
 
-        [Tooltip("All spawned corner sprites will be parented under this transform.")]
-        [SerializeField] private Transform spawnParent;
-
-        [Tooltip("How strongly the corner's averaged normal must point downward to count as 'bottom'. 1=only perfectly down, 0=anything.")]
-        [Range(-1f, 1f)]
-        [SerializeField] private float bottomDotThreshold = 0.5f;
-
-        [Tooltip("How far to push spawned sprite outward along the averaged normal (world units).")]
-        [SerializeField] private float pushOut = 0.05f;
-
-        [Tooltip("Extra LOCAL offset after pushOut (applied in the SpriteShape's local space).")]
-        [SerializeField] private Vector2 extraOffset = Vector2.zero;
+        [Header("Placement")]
+        [FormerlySerializedAs("bottomDotThreshold")] [Range(-1f, 1f)] [SerializeField] private float _bottomDotThreshold = 0.5f;
+        [Range(0f, 1f)] [SerializeField] private float _maxSlantBelow = 0.26f;
+        [FormerlySerializedAs("pushOut")] [SerializeField] private float _pushOut = 0.05f;
+        [FormerlySerializedAs("extraOffset")] [SerializeField] private Vector2 _extraOffset;
+        [FormerlySerializedAs("sideDeflectByAngle")] [SerializeField, Min(0f)] private float _sideDeflect = 0.06f;
+        [FormerlySerializedAs("mirrorOnLeft")] [SerializeField] private bool _mirrorOnLeft = true;
+        [FormerlySerializedAs("baseScale")] [SerializeField] private Vector3 _baseScale = Vector3.one;
 
         [Header("Rendering")]
-        [SerializeField] private string sortingLayerName = "Default";
-        [SerializeField] private int sortingOrder = 0;
-
-        [Header("Runtime")]
-        [Tooltip("Automatically regenerate in Awake(). Turn off if you only want manual runs in editor.")]
-        [SerializeField] private bool autoRegenOnAwake = true;
-
-        [Header("Angle-based behaviour")]
-        [Tooltip("Flip X if world normal points left.")]
-        [SerializeField] private bool mirrorOnLeft = true;
-
-        [Tooltip("Sideways deflection amount (world units at maximum). Multiplied by normal.x (i.e., more left/right = more deflect).")]
-        [SerializeField, Min(0f)] private float sideDeflectByAngle = 0.06f;
-
-        [Tooltip("Base local scale for spawned sprites (before X-mirror).")]
-        [SerializeField] private Vector3 baseScale = Vector3.one;
-
-        [Tooltip("Enable debug logs for per-corner dotDown & picks.")]
-        [SerializeField] private bool debugLogs = false;
-
-        private const string CHILD_TAG = "_cornerDecor";
+        [FormerlySerializedAs("sortingLayerName")] [SerializeField] private string _sortingLayerName = "Default";
+        [FormerlySerializedAs("sortingOrder")] [SerializeField] private int _sortingOrder;
+        [FormerlySerializedAs("autoRegenOnAwake")] [SerializeField] private bool _generateOnAwake = true;
 
         private void Awake()
         {
-            if (autoRegenOnAwake) Generate();
+            if (_generateOnAwake) Generate();
         }
 
-    #if UNITY_EDITOR
         private void OnValidate()
         {
-            if (spriteShape == null)
-                spriteShape = GetComponent<SpriteShapeController>();
+            if (!_spriteShape) _spriteShape = GetComponent<SpriteShapeController>();
         }
-    #endif
 
-        [ContextMenu("Generate Corner Decos")]
         [Button]
         public void Generate()
         {
-            if (spriteShape == null) { Debug.LogWarning("[CornerGenerator] No SpriteShapeController assigned."); return; }
-            if (cornerVariants == null || cornerVariants.Count == 0) { Debug.LogWarning("[CornerGenerator] No cornerVariants assigned."); return; }
-            if (spawnParent == null) { Debug.LogWarning("[CornerGenerator] No spawnParent assigned."); return; }
+            if (!_spriteShape || !_spawnParent || _cornerVariants.Count == 0) return;
 
             ClearOldChildren();
 
-            var spline = spriteShape.spline;
-            int pointCount = spline.GetPointCount();
-            if (pointCount < 3) return;
+            var spline = _spriteShape.spline;
+            int count = spline.GetPointCount();
+            if (count < 3) return;
 
-            // Cache transform refs
-            var shapeTr = spriteShape.transform;
-            var parentTr = spawnParent;
-
-            for (int i = 0; i < pointCount; i++)
+            for (int i = 0; i < count; i++)
             {
-                // LOCAL positions from spline
-                Vector2 prevL = spline.GetPosition((i - 1 + pointCount) % pointCount);
-                Vector2 currL = spline.GetPosition(i);
-                Vector2 nextL = spline.GetPosition((i + 1) % pointCount);
-
-                Vector2 dirPrevL = (currL - prevL).normalized;
-                Vector2 dirNextL = (nextL - currL).normalized;
-                if (dirPrevL.sqrMagnitude < 1e-6f || dirNextL.sqrMagnitude < 1e-6f)
-                    continue;
-
-                // Per-edge normals (LOCAL). (-y, x) = +90° CCW.
-                Vector2 n1L = new Vector2(-dirPrevL.y, dirPrevL.x);
-                Vector2 n2L = new Vector2(-dirNextL.y, dirNextL.x);
-
-                // Averaged corner normal (LOCAL)
-                Vector2 avgNormalL = (n1L + n2L);
-                float mag = avgNormalL.magnitude;
-                if (mag < 1e-6f) continue; // nearly straight line
-                avgNormalL /= mag;
-
-                // Convert to WORLD for robust dot/angle decisions
-                Vector2 avgNormalW = (Vector2)shapeTr.TransformDirection(new Vector3(avgNormalL.x, avgNormalL.y, 0f)).normalized;
-
-                // Down-facing check in WORLD
-                float dotDown = Vector2.Dot(avgNormalW, Vector2.down);
-                if (debugLogs) Debug.Log($"[CornerGenerator] dotDown={dotDown:0.000} at i={i}");
-                if (dotDown < bottomDotThreshold) continue;
-
-                // --- Pick best variant by closest targetDotDown ---
-                var (variant, variantIndex) = PickVariantByDot(dotDown);
-                if (variant == null || variant.sprite == null) continue;
-                if (debugLogs) Debug.Log($"[CornerGenerator] pick idx={variantIndex} sprite={variant.sprite.name}");
-
-                // Tangent (LOCAL) = +90° CW from normal to slide sideways
-                Vector2 tangentL = new Vector2(avgNormalL.y, -avgNormalL.x);
-
-                // Compute LOCAL final position
-                Vector2 finalLocal = currL 
-                                     + avgNormalL * pushOut                 // outward
-                                     + tangentL  * (sideDeflectByAngle * avgNormalW.x) // sideways deflect scales with world normal.x
-                                     + extraOffset;
-
-                // Convert to WORLD and spawn
-                Vector3 finalWorld = shapeTr.TransformPoint(finalLocal);
-
-                var cornerObj = new GameObject($"CornerDeco_{i}{CHILD_TAG}");
-                cornerObj.transform.SetParent(parentTr, worldPositionStays: false);
-                cornerObj.transform.position = finalWorld;
-
-                // WORLD rotation: face sprite's +Y along world normal
-                float angleDeg = Mathf.Atan2(avgNormalW.y, avgNormalW.x) * Mathf.Rad2Deg - 90f;
-               // cornerObj.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
-
-                // Mirror on left if desired
-                Vector3 scale = baseScale;
-                if (mirrorOnLeft && avgNormalW.x < 0f) scale.x *= -1f;
-                cornerObj.transform.localScale = scale;
-
-                // Renderer
-                var sr = cornerObj.AddComponent<SpriteRenderer>();
-                sr.sprite = variant.sprite;
-                sr.sortingLayerName = sortingLayerName;
-                sr.sortingOrder = sortingOrder;
+                Vector2 previous = spline.GetPosition((i - 1 + count) % count);
+                Vector2 corner = spline.GetPosition(i);
+                Vector2 next = spline.GetPosition((i + 1) % count);
+                TrySpawn(i, previous, corner, next);
             }
         }
 
-        private (CornerVariant variant, int index) PickVariantByDot(float actualDotDown)
+        private void TrySpawn(int index, Vector2 previous, Vector2 corner, Vector2 next)
         {
-            CornerVariant best = null;
-            int bestIdx = -1;
+            Vector2 inDirection = (corner - previous).normalized;
+            Vector2 outDirection = (next - corner).normalized;
+            if (inDirection.sqrMagnitude < MinLength || outDirection.sqrMagnitude < MinLength) return;
+
+            Vector2 localNormal = new Vector2(-inDirection.y, inDirection.x) + new Vector2(-outDirection.y, outDirection.x);
+            if (localNormal.sqrMagnitude < MinLength) return;
+            localNormal.Normalize();
+
+            var shape = _spriteShape.transform;
+            Vector2 worldNormal = ((Vector2)shape.TransformDirection(localNormal)).normalized;
+            float dotDown = Vector2.Dot(worldNormal, Vector2.down);
+            if (dotDown < _bottomDotThreshold) return;
+            if (HasSlantBelow(shape.TransformDirection(previous - corner)) || HasSlantBelow(shape.TransformDirection(next - corner))) return;
+
+            var sprite = PickSprite(dotDown);
+            if (!sprite) return;
+
+            Vector2 tangent = new Vector2(localNormal.y, -localNormal.x);
+            Vector2 localPosition = corner + localNormal * _pushOut + tangent * (_sideDeflect * worldNormal.x) + _extraOffset;
+
+            var decoration = new GameObject($"CornerDeco_{index}{ChildTag}");
+            decoration.transform.SetParent(_spawnParent, false);
+            decoration.transform.position = shape.TransformPoint(localPosition);
+
+            var scale = _baseScale;
+            if (_mirrorOnLeft && worldNormal.x < 0f) scale.x = -scale.x;
+            decoration.transform.localScale = scale;
+
+            var spriteRenderer = decoration.AddComponent<SpriteRenderer>();
+            spriteRenderer.sprite = sprite;
+            spriteRenderer.sortingLayerName = _sortingLayerName;
+            spriteRenderer.sortingOrder = _sortingOrder;
+        }
+
+        private bool HasSlantBelow(Vector2 edge)
+        {
+            edge.Normalize();
+            return edge.y < -DescendingEpsilon && Mathf.Abs(edge.x) > _maxSlantBelow;
+        }
+
+        private Sprite PickSprite(float dotDown)
+        {
+            Sprite best = null;
             float bestScore = float.PositiveInfinity;
-
-            for (int i = 0; i < cornerVariants.Count; i++)
+            foreach (var variant in _cornerVariants)
             {
-                var v = cornerVariants[i];
-                if (v == null || v.sprite == null) continue;
-
-                float score = Mathf.Abs(v.targetDotDown - actualDotDown);
-                if (score < bestScore)
-                {
-                    bestScore = score;
-                    best = v;
-                    bestIdx = i;
-                }
+                if (variant == null || !variant.sprite) continue;
+                float score = Mathf.Abs(variant.targetDotDown - dotDown);
+                if (score >= bestScore) continue;
+                bestScore = score;
+                best = variant.sprite;
             }
-            return (best, bestIdx);
+
+            return best;
         }
 
         private void ClearOldChildren()
         {
-            var toDestroy = new List<GameObject>();
-
-            foreach (Transform child in spawnParent)
+            for (int i = _spawnParent.childCount - 1; i >= 0; i--)
             {
-                if (child && child.name.Contains(CHILD_TAG))
-                    toDestroy.Add(child.gameObject);
-            }
-
-            for (int i = 0; i < toDestroy.Count; i++)
-            {
-    #if UNITY_EDITOR
-                if (!Application.isPlaying) DestroyImmediate(toDestroy[i]);
-                else
-    #endif
-                    Destroy(toDestroy[i]);
+                var child = _spawnParent.GetChild(i).gameObject;
+                if (!child.name.Contains(ChildTag)) continue;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
             }
         }
     }

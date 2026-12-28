@@ -188,6 +188,16 @@ namespace Scripts.Player
             AudioManager.Instance.Stop(SoundChanelType.Player, _rollSound);
         }
 
+        public void StopMovementSounds()
+        {
+            _isStretching = false;
+            if (_stretchSource)
+                _stretchSource.Stop();
+            // Cut off any pending step, dash or roll without interrupting the portal or UI.
+            if (AudioManager.Instance)
+                AudioManager.Instance.Stop(SoundChanelType.Player);
+        }
+
         public void PlayReleaseSound() => PlayOneShot(_releaseSound);
 
         private void StartStretch()

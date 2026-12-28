@@ -7,6 +7,8 @@ namespace Scripts.Player
     {
         [SerializeField] private CircleCollider2D _circleCollider;
 
+        public CircleCollider2D Collider => _circleCollider;
+
         protected override Vector2 GetBounceNormal(Collision2D collision)
         {
             if (!_circleCollider || CurrentVelocity.sqrMagnitude < 0.01f)

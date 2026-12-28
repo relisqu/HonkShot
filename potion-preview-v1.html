@@ -1,0 +1,84 @@
+﻿<!doctype html><meta charset=utf-8><title>Potion study • HonkShot</title>
+<style>body{margin:0;background:#09051b;display:grid;place-items:center;height:100dvh}canvas{width:min(100vw,177.777vh);image-rendering:pixelated;cursor:pointer}</style>
+<canvas width=480 height=270 aria-label="Choose a potion with arrow keys or click"></canvas>
+<script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),tau=2*Math.PI,S=Math.sin,C=Math.cos,ink='#07031b',glass='#7974ed',shine='#d9dbff';
+let pick=1,focus=[0,1,0];
+function select(e){pick=Math.min(2,Math.floor(3*e.offsetX/c.clientWidth))}
+c.onpointermove=c.onclick=select;
+onkeydown=e=>{if(e.key.startsWith('Arrow'))pick=(pick+(e.key=='ArrowLeft'?2:1))%3};
+function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),w,h)}
+function oval(x,y,w,h,col){for(let j=-h;j<=h;j++){let d=Math.round(w*Math.sqrt(1-j*j/(h+.5)**2));box(x-d,y+j,d*2+1,1,col)}}
+function star(x,y,k,col){box(x-k,y,k*2+1,1,col);box(x,y-k,1,k*2+1,col)}
+function label(str,y,size,col){g.fillStyle=col;g.font='bold '+size+'px monospace';g.textAlign='center';g.fillText(str,240,y)}
+const sets=[['EMBER','#872d50','#e95c62','#ff9281','#ffe0a8'],['AETHER','#4335a6','#8853ee','#ca8aff','#fff0ff'],['TIDE','#075463','#0aad95','#51efbc','#dbffc4']];
+function portal(t){
+for(let i=0;i<32;i++){
+let r=257-i*6.6,a=t*.55+i*2.4-r*.009;
+for(let j=0;j<430;j++){
+let u=j/430,b=a+u*2.38,d=r-16*u+2*S(12*u+i),w=Math.round((4+i%6)*S(Math.PI*u));
+box(240+C(b)*d,226+.365*S(b)*d-w/2,2,w,['#281b60','#382a87','#231959','#4533a2'][i%4])
+}}
+for(let i=0;i<18;i++){
+let r=50+i*12,a=t*.88+i*4;
+for(let j=0;j<72;j++)box(240+(r-j*.04)*C(a+j*.006),226+.365*(r-j*.04)*S(a+j*.006),2,1,i%3?'#6150c9':'#9782ff')
+}
+}
+function bottle(i,t){
+let f=focus[i],x=110+i*130,y=Math.round(218-17*f+3*S(2.2*t+i*2)),[name,dark,mid,light,white]=sets[i];
+oval(x,225,46,10,'#10082e');oval(x,224,39,7,ink);
+g.save();g.translate(x,y);
+let h=[86,94,86][i],neck=[10,11,9][i];
+function width(j){
+if(i==0)return j<8?30+Math.sqrt(64-(8-j)**2):j<48?38-(j-8)*.35:j<64?24-(j-48)*.875:10;
+if(i==1)return j<75?Math.sqrt(1600-(j-37)**2):11;
+return j<12?15+j*1.8:j<40?37:j<59?37-(j-40)*1.47:9
+}
+for(let j=0;j<=h;j++){
+let w=Math.round(width(j)),edge=f>.5?light:glass;
+box(-w-2,-j,2*w+5,1,ink);box(-w,-j,2*w+1,1,edge);
+if(j<2)continue;
+box(2-w,-j,2*w-3,1,'#22194a');box(5-w,-j,2*w-10,1,'#140934');
+for(let k=3-w;k<=w-3;k++){
+let a=36+2*S(k*.125+t*3+i)+1.2*S(k*.21-t*2),b=4*Math.sqrt(Math.max(0,1-k*k/1250));
+if(j<a+b)box(k,-j,1,1,j>a+b-1?white:j>a-b?light:Math.abs(k)>w-7||j<7?dark:mid)
+}
+if((j>43&&j<55)||(j>15&&j<22)||(j>69&&j<h-4))box(5-w,-j,2,1,shine);
+if(j>26&&j<39)box(w-5,-j,1,1,white)
+}
+box(-Math.floor(width(0)),-1,Math.floor(width(0))*2,2,glass)
+for(let n=0;n<5;n++){
+let u=(t*.33+n*.21+i*.4)%1;
+oval(Math.round(17*S(n*5+i)+2*S(t*4+n)),-Math.round(9+u*23),n%2+1,n%2+1,light)
+}
+
+let w=neck+4;
+box(-10,-h-16,21,29,ink);box(-8,-h-15,17,26,'#b16150');box(-7,-h-14,13,24,'#f2aa70');
+oval(0,-h-15,10,4,ink);oval(0,-h-15,8,2,'#ffda99');box(-5,-h-16,6,1,'#fff7cb');
+box(-w-2,-h-5,2*w+5,10,ink);box(-w,-h-4,2*w+1,8,glass);box(-w+2,-h-4,2*w-3,2,shine);box(-w+3,-h-1,4,3,shine);
+if(f>.5){
+let p=-h-30+2*S(t*4);
+for(let j=0;j<6;j++)box(j-6,p+j,13-2*j,1,white);
+for(let n=0;n<6;n++)star((n%2?1:-1)*(38+7*S(n*7)),-48-n*11,1+Math.round(1+S(t*4+n)),light)
+}
+g.restore()
+}
+function draw(ms){
+let t=ms/1000;
+box(0,0,480,270,'#10052f');
+for(let i=0;i<61;i++)star((i*173)%480,15+(i*71-12*t%174+174)%174,S(i+t*2)>.92?1:0,i%4?'#493481':'#9383eb');
+portal(t);
+label('C H O O S E   A   P O T I O N',29,12,'#eee2ff');
+for(let i=0;i<3;i++){focus[i]+=(Number(i==pick)-focus[i])*.14;bottle(i,t)}
+box(187,239,106,22,ink);label('‹  '+sets[pick][0]+'  ›',254,13,sets[pick][3]);
+g.textAlign='right';g.fillStyle='#cec7ff';g.fillText('V1',469,18);
+requestAnimationFrame(draw)
+}
+draw(0)
+</script>
+
+
+
+
+
+

@@ -264,7 +264,7 @@ namespace Scripts.Player
             HonkStarted?.Invoke();
         }
 
-        private void StopHonk()
+        public void StopHonk()
         {
             if (!_isHonk) return;
             _isHonk = false;

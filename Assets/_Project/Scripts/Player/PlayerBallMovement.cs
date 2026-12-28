@@ -38,7 +38,6 @@ namespace Scripts.Player
         public float MaxForceMagnitude => _maxForceMagnitude;
 
         private float _throwStartTime;
-        private float _prevSpeed;
 
         private float _defaultDragValue;
         public float CurrentSpeed => _rigidbody2D.linearVelocity.magnitude;
@@ -64,10 +63,6 @@ namespace Scripts.Player
 
         private void Update()
         {
-            float currentSpeed = _rigidbody2D.linearVelocity.magnitude;
-
-            _prevSpeed = currentSpeed;
-
             if (_playerStatus.PlayerState == PlayerState.Ball &&
                 Time.time - _throwStartTime > _additionalDragStartTime && !_gooseFireSystem.IsUltimate)
             {
@@ -152,6 +147,11 @@ namespace Scripts.Player
         public void StopMovement()
         {
             _rigidbody2D.linearVelocity = Vector2.zero;
+            _rigidbody2D.angularVelocity = 0f;
+            _throwStartTime = Time.time;
+            _rigidbody2D.linearDamping = _defaultDragValue * _dragForceModifierSystem.Calculate(1f);
+            if (_bouncingObject)
+                _bouncingObject.ResetVelocityTracking();
         }
 
         private RigidbodyType2D _preFreezeBodyType;
@@ -165,8 +165,7 @@ namespace Scripts.Player
             _isPhysicsFrozen = true;
             _preFreezeBodyType = _rigidbody2D.bodyType;
             _preFreezeSimulated = _rigidbody2D.simulated;
-            _rigidbody2D.linearVelocity = Vector2.zero;
-            _rigidbody2D.angularVelocity = 0f;
+            StopMovement();
             _rigidbody2D.bodyType = RigidbodyType2D.Kinematic;
 
             // Kinematic on its own is not a freeze: the body still receives collision callbacks, and
@@ -181,13 +180,7 @@ namespace Scripts.Player
             _isPhysicsFrozen = false;
             _rigidbody2D.bodyType = _preFreezeBodyType;
             _rigidbody2D.simulated = _preFreezeSimulated;
-            _rigidbody2D.linearVelocity = Vector2.zero;
-            _rigidbody2D.angularVelocity = 0f;
-
-            // Enter the new level at rest: the bounce tracker keeps the last non-zero speed, and a
-            // bounce on arrival would otherwise launch the player at their pre-teleport speed.
-            if (_bouncingObject)
-                _bouncingObject.ResetVelocityTracking();
+            StopMovement();
         }
     }
 }

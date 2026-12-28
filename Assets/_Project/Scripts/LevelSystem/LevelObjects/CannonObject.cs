@@ -15,6 +15,8 @@ namespace Scripts.LevelSystem.LevelObjects
     {
         [Inject] private InputHandler _inputHandler;
         [Header("Rotation")] [SerializeField] private List<Transform> _rotatingParts;
+
+        public Transform Barrel => _rotatingParts is { Count: > 0 } && _rotatingParts[0] ? _rotatingParts[0] : transform;
         [SerializeField] private float rotateAngle = 60f;
         [SerializeField] private float rotateSpeed = 2f;
 

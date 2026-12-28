@@ -7,7 +7,7 @@ namespace Scripts.LevelLab
     {
         private const string Root = "Assets/_Project/Resources/Prefabs/";
 
-        private static readonly Dictionary<string, string> _paths = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> _paths = new()
         {
             { "SmallFly", "Enemies/StartFloor/SmallFlyEnemy.prefab" },
             { "BigFly", "Enemies/StartFloor/BigFlyEnemy Variant.prefab" },
@@ -33,8 +33,6 @@ namespace Scripts.LevelLab
             { "InnerWall", "LevelObjects/InnerWallObject.prefab" },
         };
 
-        public static IEnumerable<string> AllKeys => _paths.Keys;
-
         public static bool TryGetPrefabPath(string key, out string path)
         {
             if (key != null && _paths.TryGetValue(key, out var relative))
@@ -44,19 +42,6 @@ namespace Scripts.LevelLab
             }
 
             path = null;
-            return false;
-        }
-
-        public static bool TryGetKeyForPath(string assetPath, out string key)
-        {
-            foreach (var pair in _paths)
-            {
-                if (Root + pair.Value != assetPath) continue;
-                key = pair.Key;
-                return true;
-            }
-
-            key = null;
             return false;
         }
     }

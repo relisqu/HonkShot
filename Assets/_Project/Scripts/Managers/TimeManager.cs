@@ -1,6 +1,5 @@
 using Scripts.Audio;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 
@@ -19,47 +18,26 @@ public class TimeManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        gameState = GameState.Play;
+        GameState = GameState.Play;
     }
 
-    private GameState gameState;
     private bool _isMenuPaused;
+    private bool _itemSelectionPaused;
 
     public bool IsMenuPaused => _isMenuPaused;
+    private bool IsPaused => _isMenuPaused || _itemSelectionPaused || GameState == GameState.Pause;
 
-    public GameState GameState
+    public GameState GameState { get; private set; }
+
+    private void ApplyState()
     {
-        get { return gameState; }
-        private set
-        {
-            gameState = value;
-
-            if (_isMenuPaused)
-            {
-                Time.timeScale = 0f;
-                AudioManager.Instance.TotalMute = true;
-                return;
-            }
-
-            switch (value)
-            {
-                case GameState.Play:
-                    Time.timeScale = 1f;
-                    Time.fixedDeltaTime = 0.02F * Time.timeScale;
-                    AudioManager.Instance.TotalMute = false;
-                    break;
-                case GameState.Slowed:
-                    Time.timeScale = TimeSlow;
-                    Time.fixedDeltaTime = 0.02F * Time.timeScale;
-                    AudioManager.Instance.TotalMute = false;
-                    // If desired, you can slow down the music here.
-                    break;
-                case GameState.Pause:
-                    Time.timeScale = 0f;
-                    AudioManager.Instance.TotalMute = true;
-                    break;
-            }
-        }
+        // Keep music and portal audio playing during item selection.
+        if (AudioManager.Instance)
+            AudioManager.Instance.TotalMute = _isMenuPaused || GameState == GameState.Pause;
+        float scale = GameState == GameState.Slowed ? TimeSlow : 1f;
+        Time.timeScale = IsPaused ? 0f : scale;
+        if (Time.timeScale > 0f)
+            Time.fixedDeltaTime = 0.02f * Time.timeScale;
     }
 
     // Menu pause sits on top of the regular state: anything that slows or resumes the game while the
@@ -67,23 +45,32 @@ public class TimeManager : MonoBehaviour
     public void SetMenuPaused(bool value)
     {
         _isMenuPaused = value;
-        GameState = gameState;
+        ApplyState();
+    }
+
+    public void SetItemSelectionPaused(bool value)
+    {
+        _itemSelectionPaused = value;
+        ApplyState();
     }
 
     public void SlowGame(float timeSlow = 0.1f)
     {
         TimeSlow = timeSlow;
         GameState = GameState.Slowed;
+        ApplyState();
     }
 
     public void PauseGame()
     {
         GameState = GameState.Pause;
+        ApplyState();
     }
 
     public void ResumeGame()
     {
         GameState = GameState.Play;
+        ApplyState();
     }
 
     private Coroutine _hitStopRoutine;
@@ -93,7 +80,7 @@ public class TimeManager : MonoBehaviour
     // Callers own their cooldown policy (see PlayerHitJuice); a call during a running stop extends it.
     public void HitStop(float duration, float timeScale = 0.02f)
     {
-        if (duration <= 0f || _isMenuPaused || gameState == GameState.Pause) return;
+        if (duration <= 0f || IsPaused) return;
 
         if (_hitStopRoutine != null)
         {
@@ -109,11 +96,11 @@ public class TimeManager : MonoBehaviour
     {
         Time.timeScale = Mathf.Min(Time.timeScale, timeScale);
 
-        while (Time.unscaledTime < _hitStopEndTime && !_isMenuPaused && gameState != GameState.Pause)
+        while (Time.unscaledTime < _hitStopEndTime && !IsPaused)
             yield return null;
 
         _hitStopRoutine = null;
-        GameState = gameState;
+        ApplyState();
     }
 
     private void OnDisable()
@@ -122,18 +109,12 @@ public class TimeManager : MonoBehaviour
 
         StopCoroutine(_hitStopRoutine);
         _hitStopRoutine = null;
-        if (!_isMenuPaused && gameState != GameState.Pause)
-            Time.timeScale = gameState == GameState.Slowed ? TimeSlow : 1f;
+        ApplyState();
     }
 
-    // Start is called before the first frame update
-    void Start()
-    {
-    }
-
-    // Update is called once per frame
     void Update()
     {
+        if (_itemSelectionPaused) return;
         if (Input.GetKeyDown(KeyCode.P))
         {
             if (GameState == GameState.Pause)

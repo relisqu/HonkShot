@@ -4,7 +4,6 @@ using Scripts.Health;
 using Scripts.Items;
 using Scripts.Items.PlayerItemManager;
 using Scripts.Items.StatSystems;
-using UnityEngine.Serialization;
 
 public class ShieldSpawnerItem : Item
 {
@@ -12,31 +11,28 @@ public class ShieldSpawnerItem : Item
     [Header("Stat Modifier")] public NumericStatModifier CooldownModifier;
 
     private ShieldController _shieldController;
-    private bool _isSpawning = false;
     private int _id;
 
-    private NumericStatModifierSystem _shieldCooldownModifier;
+    private readonly NumericStatModifierSystem _shieldCooldownModifier = new();
 
     public NumericStatModifierSystem ShieldCooldownModifier => _shieldCooldownModifier;
 
-    void Start()
+    private void Start()
     {
-        // Get references
-        if (_shieldController == null)
+        _shieldController = GetComponentInParent<ShieldController>();
+        // The inventory registers the pick before creating its prefab. Only a different,
+        // already active spawner can receive a duplicate's cooldown upgrade.
+        var inventory = GetComponentInParent<PlayerInventory>();
+        if (inventory)
         {
-            _shieldController = GetComponentInParent<ShieldController>();
-        }
-
-
-        foreach (var item in PlayerInventory.Instance.ownedItems)
-        {
-            if (item.NumericId == _id)
+            foreach (var existing in inventory.GetComponentsInChildren<ShieldSpawnerItem>())
             {
-                _shieldCooldownModifier.AddModifier(CooldownModifier);
+                if (existing == this || existing._id != _id || !existing._shieldController) continue;
+                existing.ShieldCooldownModifier.AddModifier(CooldownModifier);
                 Destroy(gameObject);
+                return;
             }
         }
-
 
         StartCoroutine(ShieldSpawnRoutine());
     }
@@ -68,7 +64,6 @@ public class ShieldSpawnerItem : Item
     {
         return _shieldCooldownModifier.Calculate(baseCooldown);
     }
-
 
     public override void InitItem(PlayerItemSO playerItemSO)
     {

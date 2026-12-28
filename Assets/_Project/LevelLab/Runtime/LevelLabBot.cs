@@ -2,7 +2,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using Scripts.LevelObjects.MoveRoads;
+using Scripts.LevelSystem.LevelObjects;
 using Scripts.Enemies;
 using Scripts.Health;
 using Scripts.LevelSystem.LevelGeneration;
@@ -13,8 +14,6 @@ using UnityEngine;
 
 namespace Scripts.LevelLab
 {
-    // Plays the current room through the real input path (drag start -> aim -> drag release), including
-    // mid-flight re-throws, and records how the room plays.
     public class LevelLabBot : MonoBehaviour
     {
         public float AimHoldTime = 0.5f;
@@ -73,8 +72,7 @@ namespace Scripts.LevelLab
             if (!_health) _health = FindObjectOfType<PlayerHealth>().HealthController;
 
             var bouncing = FindObjectOfType<PlayerBouncingObject>(true);
-            var colliderField = typeof(PlayerBouncingObject).GetField("_circleCollider", BindingFlags.NonPublic | BindingFlags.Instance);
-            _ballCollider = bouncing ? colliderField?.GetValue(bouncing) as CircleCollider2D : null;
+            _ballCollider = bouncing ? bouncing.Collider : null;
             int ballLayer = _ballCollider ? _ballCollider.gameObject.layer : _rigidbody.gameObject.layer;
 
             _planner = new LevelLabShotPlanner(_status.transform.root, ballLayer)
@@ -204,7 +202,6 @@ namespace Scripts.LevelLab
             float releaseStart = Time.realtimeSinceStartup;
             while (_status.PlayerState == PlayerState.Swapping && Time.realtimeSinceStartup - releaseStart < ReleaseRetryTime)
             {
-                // A cannon can swallow the goose mid-aim and drop the release while input is off.
                 yield return null;
                 if (_input.IsInputEnabled) _input.InputHandler_DragFinished(-dir * _ballMovement.MaxForceMagnitude);
             }
@@ -218,31 +215,19 @@ namespace Scripts.LevelLab
 
         private void CollectRoadsAndCannons(Component room)
         {
-            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-            foreach (var road in room.GetComponentsInChildren<Scripts.LevelObjects.MoveRoads.MoveRoadMovement>(true))
+            foreach (var road in room.GetComponentsInChildren<MoveRoadMovement>(true))
             {
-                var container = typeof(Scripts.LevelObjects.MoveRoads.MoveRoadMovement).GetField("_splineContainer", flags)?.GetValue(road)
-                    as UnityEngine.Splines.SplineContainer;
+                var container = road.SplineContainer;
                 if (!container) continue;
                 var path = new LevelLabShotPlanner.RoadPath();
                 for (int i = 0; i <= RoadSamples; i++)
-                {
-                    Vector3 p = container.EvaluatePosition(i / (float)RoadSamples);
-                    path.Points.Add(p);
-                }
-
-                Vector3 tangent = container.EvaluateTangent(1f);
-                path.ExitDirection = ((Vector2)tangent).normalized;
+                    path.Points.Add((Vector3)container.EvaluatePosition(i / (float)RoadSamples));
+                path.ExitDirection = ((Vector2)(Vector3)container.EvaluateTangent(1f)).normalized;
                 _planner.Roads.Add(path);
             }
 
-            foreach (var cannon in room.GetComponentsInChildren<Scripts.LevelSystem.LevelObjects.Cannon>(true))
-            {
-                var parts = typeof(Scripts.LevelSystem.LevelObjects.Cannon).GetField("_rotatingParts", flags)?.GetValue(cannon)
-                    as List<Transform>;
-                var barrel = parts != null && parts.Count > 0 && parts[0] ? parts[0] : cannon.transform;
-                _planner.Cannons.Add(new LevelLabShotPlanner.CannonAim { Position = cannon.transform.position, Barrel = barrel });
-            }
+            foreach (var cannon in room.GetComponentsInChildren<Cannon>(true))
+                _planner.Cannons.Add(new LevelLabShotPlanner.CannonAim { Position = cannon.transform.position, Barrel = cannon.Barrel });
         }
 
         private void RefreshTargets()

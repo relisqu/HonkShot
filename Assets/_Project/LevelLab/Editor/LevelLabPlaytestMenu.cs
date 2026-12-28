@@ -19,7 +19,6 @@ namespace Scripts.LevelLab
             EditorApplication.update += EditorApplication_Update;
         }
 
-        // An unfocused editor can stop ticking Play Mode; keep unattended runs moving.
         private static void EditorApplication_Update()
         {
             if (EditorApplication.isPlaying && SessionState.GetBool(LevelLabSession.ActiveKey, false))
@@ -28,7 +27,6 @@ namespace Scripts.LevelLab
 
         private static void EditorApplication_PlayModeStateChanged(PlayModeStateChange change)
         {
-            // A run stopped by hand must not hijack the next normal Play.
             if (change == PlayModeStateChange.EnteredEditMode)
                 SessionState.SetBool(LevelLabSession.ActiveKey, false);
         }

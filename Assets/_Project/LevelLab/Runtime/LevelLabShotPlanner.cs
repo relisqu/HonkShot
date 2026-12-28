@@ -6,8 +6,6 @@ using UnityEngine;
 
 namespace Scripts.LevelLab
 {
-    // Cheap circle-cast bounce simulation used by the bot to choose throws. It mirrors BouncingObject:
-    // reflect on BounceObject surfaces and multiply speed by their bounciness.
     public class LevelLabShotPlanner
     {
         public float Radius = 0.35f;

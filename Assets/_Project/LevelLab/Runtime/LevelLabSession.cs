@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Scripts.LevelSystem.LevelGeneration;
 using Scripts.Other;
 using UnityEditor;
@@ -12,8 +11,6 @@ using UnityEngine.SceneManagement;
 
 namespace Scripts.LevelLab
 {
-    // Lives across scene reloads during a LevelLab playtest run. Each room gets a fresh GameplayScene whose
-    // LevelManager is pointed at an in-memory one-room floor, so rooms are measured independently.
     public class LevelLabSession : MonoBehaviour
     {
         public const string ActiveKey = "LevelLab.Active";
@@ -89,7 +86,8 @@ namespace Scripts.LevelLab
             }
 
             if (DebugMode.Instance) DebugMode.Instance.GeneratingLevels = true;
-            SetField(levelManager, "_runConfig", BuildRunConfig(room));
+            var runConfig = BuildRunConfig(room);
+            SetSerialized(levelManager, "_runConfig", p => p.objectReferenceValue = runConfig);
             StartCoroutine(RunRoom(room.name, path, attempt));
         }
 
@@ -98,12 +96,16 @@ namespace Scripts.LevelLab
             var template = AssetDatabase.LoadAssetAtPath<FloorConfigSO>(TemplateFloorPath);
             var floor = Instantiate(template);
             floor.RoomModels = new List<RoomModel> { new RoomModel { RoomPrefab = roomPrefab, SpawnChance = 1, DifficultyValue = 1 } };
-            SetField(floor, "_useAdvancedGeneration", false);
-            SetField(floor, "_roomCount", 1);
-            SetField(floor, "_bossRoomPrefabs", new List<Room>());
+            SetSerialized(floor, "_useAdvancedGeneration", p => p.boolValue = false);
+            SetSerialized(floor, "_roomCount", p => p.intValue = 1);
+            SetSerialized(floor, "_bossRoomPrefabs", p => p.arraySize = 0);
 
             var run = ScriptableObject.CreateInstance<RunConfigSO>();
-            SetField(run, "_floors", new List<FloorConfigSO> { floor });
+            SetSerialized(run, "_floors", p =>
+            {
+                p.arraySize = 1;
+                p.GetArrayElementAtIndex(0).objectReferenceValue = floor;
+            });
             return run;
         }
 
@@ -182,16 +184,18 @@ namespace Scripts.LevelLab
             EditorApplication.isPlaying = false;
         }
 
-        private static void SetField(object target, string field, object value)
+        private static void SetSerialized(Object target, string field, System.Action<SerializedProperty> assign)
         {
-            var info = target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            if (info == null)
+            var serialized = new SerializedObject(target);
+            var property = serialized.FindProperty(field);
+            if (property == null)
             {
-                Debug.LogError($"[LevelLab] Field {field} not found on {target.GetType().Name}");
+                Debug.LogError($"[LevelLab] Serialized field {field} not found on {target.GetType().Name}");
                 return;
             }
 
-            info.SetValue(target, value);
+            assign(property);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }

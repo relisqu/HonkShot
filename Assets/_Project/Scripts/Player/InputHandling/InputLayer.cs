@@ -9,5 +9,6 @@
         LevelChange = 66,
         GameStart = 100,
         UI = 101,
+        ItemSelection = 102,
     }
 }

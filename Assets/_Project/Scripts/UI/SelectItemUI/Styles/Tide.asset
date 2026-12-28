@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2cb13d72072ea842a48a6921d78c276, type: 3}
+  m_Name: Tide
+  m_EditorClassIdentifier: Assembly-CSharp::Scripts.UI.PotionStyleSO
+  _glass: {fileID: -6033036128838842019, guid: d2a13f829994b26449f322651a2d52d8, type: 3}
+  _paper: {fileID: 2650833306731550559, guid: d2a13f829994b26449f322651a2d52d8, type: 3}
+  _labelBottom: 21
+  _iconBounds: {x: 85, y: 74}
+  _liquidFramesPerSecond: 30
+  _frontWave:
+    _amplitude: 1.72
+    _depth: 5
+    _frequency: 4.2
+    _speed: -1.58
+  _backWave:
+    _amplitude: 2.1
+    _depth: 6
+    _frequency: 3.4
+    _speed: 1.32
+  _body:
+    serializedVersion: 2
+    rgba: 4287999242
+  _rearWave:
+    serializedVersion: 2
+    rgba: 4284699655
+  _highlight:
+    serializedVersion: 2
+    rgba: 4290572113
+  _crest:
+    serializedVersion: 2
+    rgba: 4291100635
+  _fillFraction: 0.575
+  _fillHeight: 0
+  _baseInset: 0
+  _wallInset: 0
+  _waveHeight: 1
+  _waveSpeed: 1
+  _slosh: 1
+  _tiltPixels: 16
+  _settleDuration: 0.85
+  _bubbleTravel: {x: 0.15, y: 0.75}
+  _bubbleCount: 6
+  _bubbleRadius: 3
+  _cyclesPerSecond: 0.237
+  _hoverLift: 18
+  _hoverDuration: 0.28
+  _hoverEase: 9
+  _bobHeight: 3
+  _bobSpeed: 1.65
+  _twinkleSpeed: 0.65
+  _twinkle:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.5
+      value: 0.45
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4

@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace Scripts.LevelLab
 {
-    // All coordinates are room-local (the room root sits at the origin at runtime).
     [Serializable]
     public class RoomRecipe
     {

@@ -11,6 +11,8 @@ namespace Scripts.LevelObjects.MoveRoads
     public class MoveRoadMovement : MonoBehaviour
     {
         [SerializeField] private SplineContainer _splineContainer;
+
+        public SplineContainer SplineContainer => _splineContainer;
         [SerializeField] public float _speed = 1.2f;
         [SerializeField] private AttackPointsObject _attackPointsObject;
 
